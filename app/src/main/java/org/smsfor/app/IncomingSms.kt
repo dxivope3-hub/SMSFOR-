@@ -16,13 +16,15 @@ class IncomingSms : BroadcastReceiver() {
         if (!p.getBoolean("enabled",false)) return
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         val sender = parts.firstOrNull()?.originatingAddress ?: return
+        val locked = c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        Store.log(c, "Получено SMS: " + (if (sender.any { it.isLetter() }) sender else "числовой отправитель") + (if (locked) " · телефон заблокирован" else " · телефон разблокирован"))
         if (!sender.any { it.isLetter() }) return
         val body = parts.joinToString("") { it.messageBody.orEmpty() }
         val matching = Store.rules(c).filter { r ->
             r.enabled && r.sender.isNotBlank() && (if (r.contains) sender.contains(r.sender,true) else sender.equals(r.sender,true)) &&
                 (r.text.isBlank() || body.contains(r.text,true))
         }.distinctBy { it.phone }
-        if (matching.isEmpty()) return
+        if (matching.isEmpty()) { Store.log(c,"Нет подходящего правила"); return }
         val key = java.security.MessageDigest.getInstance("SHA-256").digest((sender + "|" + parts.first().timestampMillis + "|" + body).toByteArray()).joinToString("") { "%02x".format(it) }
         if (p.getString("lastMessage","") == key) return
         p.edit().putString("lastMessage",key).apply()
@@ -42,7 +44,7 @@ class IncomingSms : BroadcastReceiver() {
                     Store.log(c,"Уведомления переадресации отключены"); return
                 }
                 val open = PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                nm.notify(100,Notification.Builder(c,"forward").setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("SMSFOR: отправка SMS").setContentText("От $source на $phone").setContentIntent(open).setAutoCancel(true).build())
+                nm.notify(100,Notification.Builder(c,"forward").setSmallIcon(R.drawable.ic_sms_notification).setContentTitle("SMSFOR: отправка SMS").setContentText("От $source на $phone").setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).build())
                 val sim = Store.prefs(c).getInt("sim",-1)
                 val manager = if (sim < 0) SmsManager.getDefault() else SmsManager.getSmsManagerForSubscriptionId(sim)
                 val chunks = manager.divideMessage(body)

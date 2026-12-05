@@ -7,6 +7,11 @@ import android.os.Bundle
 import android.os.Build
 import android.telephony.SubscriptionManager
 import android.view.View
+import android.view.WindowInsets
+import android.os.PowerManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.*
 
 class MainActivity : Activity() {
@@ -20,8 +25,17 @@ class MainActivity : Activity() {
     private fun button(s:String, action:()->Unit) { layout.addView(Button(this).apply { text=s; setOnClickListener { action() } }) }
     private fun render() {
         layout = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,24,32,32) }
-        setContentView(ScrollView(this).apply { addView(layout) })
-        label("SMSFOR 1.1",28f)
+        val scroll = ScrollView(this).apply { addView(layout) }
+        if (Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom)
+                insets
+            }
+        }
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContentView(scroll)
+        label("SMSFOR 1.2",28f)
         label("SMS пересылаются по вашим правилам. Не пересылайте конфиденциальные сообщения и коды доступа. SMS оплачиваются по тарифу оператора.")
         if (permissions().isNotEmpty()) button("Выдать разрешения") { requestPermissions(permissions().toTypedArray(),10) }
         layout.addView(Switch(this).apply {
@@ -34,6 +48,7 @@ class MainActivity : Activity() {
             }
         })
         button("SIM для отправки") { chooseSim() }
+        button("Фоновая работа / диагностика") { backgroundInfo() }
         label("Правила",22f)
         val rules = Store.rules(this)
         if (rules.isEmpty()) label("Нет правил")
@@ -50,6 +65,18 @@ class MainActivity : Activity() {
         button("Обновить журнал") { render() }
         button("Очистить журнал") { p.edit().remove("log").apply(); render() }
         label(p.getString("log","Событий пока нет").orEmpty(),14f)
+    }
+    private fun backgroundInfo() {
+        val pm = getSystemService(PowerManager::class.java)
+        val am = getSystemService(ActivityManager::class.java)
+        val nm = getSystemService(NotificationManager::class.java)
+        val battery = if (pm.isIgnoringBatteryOptimizations(packageName)) "без оптимизации Android" else "оптимизация Android включена"
+        val restricted = if (am.isBackgroundRestricted) "ограничена" else "не ограничена по данным Android"
+        val notifications = if (nm.areNotificationsEnabled()) "разрешены" else "отключены"
+        val report = "Батарея: $battery\nФоновая работа: $restricted\nУведомления: $notifications\n\nНа Xiaomi: откройте настройки приложения, разрешите фоновый автозапуск, выберите «Нет ограничений» для батареи. Эти настройки HyperOS не всегда отражаются в диагностике Android. После блокировки отправьте обычное тестовое информационное SMS и проверьте журнал. Если записи о получении нет, система не доставила событие приложению. Не используйте принудительную остановку."
+        AlertDialog.Builder(this).setTitle("Диагностика").setMessage(report)
+            .setPositiveButton("Настройки приложения") { _,_ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+packageName))) }
+            .setNegativeButton("Закрыть",null).show()
     }
     private fun chooseSim() {
         try {
