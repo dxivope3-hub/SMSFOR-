@@ -18,17 +18,6 @@ class IncomingSms : BroadcastReceiver() {
         val sender = parts.firstOrNull()?.originatingAddress ?: return
         if (!sender.any { it.isLetter() }) return
         val body = parts.joinToString("") { it.messageBody.orEmpty() }
-        // Fail closed: only clearly informational messages are eligible.
-        val sensitive = Regex("(?iu)(код|парол|пин|подтвержд|авторизац|вход|секрет|otp|passcode|password|verif|sign.?in|log.?in|security|pin|token|\\b[0-9]{4,8}\\b)")
-        if (sensitive.containsMatchIn(body) || sensitive.containsMatchIn(sender)) {
-            Store.log(c,"Пропущено: возможные секретные данные ($sender)")
-            return
-        }
-        val informational = Regex("(?iu)(достав|заказ|посылк|уведомлен|расписан|delivery|shipment|order|appointment)")
-        if (!informational.containsMatchIn(body)) {
-            Store.log(c,"Пропущено: тип сообщения не распознан ($sender)")
-            return
-        }
         val matching = Store.rules(c).filter { r ->
             r.enabled && r.sender.isNotBlank() && (if (r.contains) sender.contains(r.sender,true) else sender.equals(r.sender,true)) &&
                 (r.text.isBlank() || body.contains(r.text,true))

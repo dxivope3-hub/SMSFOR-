@@ -21,8 +21,8 @@ class MainActivity : Activity() {
     private fun render() {
         layout = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,24,32,32) }
         setContentView(ScrollView(this).apply { addView(layout) })
-        label("SMSFOR 1.0",28f)
-        label("Только собственные информационные SMS. Коды и потенциально секретные данные блокируются. SMS оплачиваются по тарифу оператора.")
+        label("SMSFOR 1.1",28f)
+        label("SMS пересылаются по вашим правилам. Не пересылайте конфиденциальные сообщения и коды доступа. SMS оплачиваются по тарифу оператора.")
         if (permissions().isNotEmpty()) button("Выдать разрешения") { requestPermissions(permissions().toTypedArray(),10) }
         layout.addView(Switch(this).apply {
             text="Переадресация включена"; isChecked=p.getBoolean("enabled",false)
